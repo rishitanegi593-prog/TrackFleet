@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: trackfleet-dms
+    env: python
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: python backend/app.py
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false          # set in the Render dashboard (never in git)
+      - key: SEED_ADMIN_PASSWORD
+        sync: false          # set in the Render dashboard (never in git)
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: FLASK_DEBUG
+        value: "false"

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TrackFleet — Delivery Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <link rel="stylesheet" href="/static/css/main.css"/>
+</head>
+<body>
+
+<!-- ═══ LOGIN ═══ -->
+<div id="login-screen" class="screen active">
+  <div class="login-left">
+    <div class="login-brand">
+      <div class="brand-icon">🚚</div>
+      <h1>TrackFleet</h1>
+      <p>Delivery Management System with Real-World GPS Tracking</p>
+    </div>
+    <div class="login-features">
+      <div class="feat"><span>📡</span> Real Browser GPS via Geolocation API</div>
+      <div class="feat"><span>🗺️</span> Live Routing via OSRM + OpenStreetMap</div>
+      <div class="feat"><span>👤</span> Role-Based Access: Admin &amp; Driver</div>
+      <div class="feat"><span>📦</span> Full Delivery &amp; Fleet Management</div>
+    </div>
+  </div>
+  <div class="login-right">
+    <div class="login-box">
+      <h2>Sign In</h2>
+      <p class="login-sub">Enter your credentials to continue</p>
+      <div id="login-err" class="form-err hidden"></div>
+      <div class="field">
+        <label>Email Address</label>
+        <input id="l-email" type="email" placeholder="you@example.com" autocomplete="username"/>
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input id="l-pass" type="password" placeholder="••••••••" autocomplete="current-password"/>
+      </div>
+      <button class="btn-login" onclick="Auth.login()">Sign In →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MAIN APP ═══ -->
+<div id="main-app" class="screen">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="s-logo">
+      <span class="s-logo-icon">🚚</span>
+      <span class="s-logo-text">TrackFleet</span>
+    </div>
+
+    <!-- ADMIN NAV -->
+    <nav class="s-nav" id="admin-nav">
+      <div class="nav-label">MANAGEMENT</div>
+      <button class="s-btn active" data-sec="dashboard" onclick="Nav.go('dashboard',this)"><span class="s-ico">📊</span><span>Dashboard</span></button>
+      <button class="s-btn" data-sec="map"        onclick="Nav.go('map',this)"><span class="s-ico">🗺️</span><span>Live Map</span></button>
+      <button class="s-btn" data-sec="deliveries" onclick="Nav.go('deliveries',this)"><span class="s-ico">📦</span><span>Deliveries</span></button>
+      <button class="s-btn" data-sec="vehicles"   onclick="Nav.go('vehicles',this)"><span class="s-ico">🚛</span><span>Vehicles</span></button>
+      <button class="s-btn" data-sec="drivers"    onclick="Nav.go('drivers',this)"><span class="s-ico">👤</span><span>Drivers</span></button>
+      <div class="nav-label" style="margin-top:12px">TOOLS</div>
+      <button class="s-btn" data-sec="track"      onclick="Nav.go('track',this)"><span class="s-ico">🔍</span><span>Track Order</span></button>
+    </nav>
+
+    <!-- DRIVER NAV -->
+    <nav class="s-nav" id="driver-nav" style="display:none">
+      <div class="nav-label">MY WORK</div>
+      <button class="s-btn active" data-sec="driver-dashboard" onclick="Nav.go('driver-dashboard',this)"><span class="s-ico">📊</span><span>My Dashboard</span></button>
+      <button class="s-btn" data-sec="driver-map"       onclick="Nav.go('driver-map',this)"><span class="s-ico">📡</span><span>GPS &amp; Map</span></button>
+      <button class="s-btn" data-sec="driver-deliveries" onclick="Nav.go('driver-deliveries',this)"><span class="s-ico">📦</span><span>My Deliveries</span></button>
+      <div class="nav-label" style="margin-top:12px">TOOLS</div>
+      <button class="s-btn" data-sec="track" onclick="Nav.go('track',this)"><span class="s-ico">🔍</span><span>Track Order</span></button>
+    </nav>
+
+    <!-- Driver GPS live panel -->
+    <div id="driver-gps-panel" style="display:none;margin:0 12px 12px;padding:12px;background:rgba(13,148,136,.1);border:1px solid rgba(13,148,136,.3);border-radius:10px;font-size:12px"></div>
+
+    <div class="s-footer">
+      <div class="s-user">
+        <div class="s-avatar" id="s-avatar">A</div>
+        <div class="s-uinfo">
+          <div id="s-uname">Admin</div>
+          <div id="s-urole" class="s-role">Administrator</div>
+        </div>
+      </div>
+      <button class="s-logout" title="Logout" onclick="Auth.logout()">⏻</button>
+    </div>
+  </aside>
+
+  <!-- CONTENT -->
+  <main class="content">
+    <header class="topbar">
+      <div class="tb-left">
+        <h2 id="page-title">Dashboard</h2>
+        <span id="page-sub" class="tb-sub">Overview of operations</span>
+      </div>
+      <div class="tb-right">
+        <div class="live-dot"><span class="dot-pulse"></span>LIVE GPS</div>
+        <span id="clock" class="tb-clock">--:--:--</span>
+      </div>
+    </header>
+
+    <!-- ── ADMIN SECTIONS ── -->
+
+    <!-- Admin Dashboard -->
+    <section id="sec-dashboard" class="sec active">
+      <div class="stat-row" id="stat-row"></div>
+      <div class="dash-grid">
+        <div class="card"><div class="card-hd"><h3>Recent Deliveries</h3></div><div id="dash-deliveries"></div></div>
+        <div class="card"><div class="card-hd"><h3>Active Vehicles</h3></div><div id="dash-vehicles"></div></div>
+      </div>
+    </section>
+
+    <!-- Admin Live Map -->
+    <section id="sec-map" class="sec">
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-overlay-legend">
+          <div class="mol-title">Legend</div>
+          <div class="mol-row"><span class="mol-dot" style="background:#22c55e"></span>Active</div>
+          <div class="mol-row"><span class="mol-dot" style="background:#eab308"></span>Idle</div>
+          <div class="mol-row"><span class="mol-dot" style="background:#6b7280"></span>Inactive</div>
+        </div>
+        <div id="map-info" class="map-info-box hidden">
+          <button class="mib-close" onclick="Map.closeInfo()">✕</button>
+          <div id="map-info-content"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Deliveries -->
+    <section id="sec-deliveries" class="sec">
+      <div class="toolbar">
+        <input id="del-search" class="tb-input" type="text" placeholder="Search customer / tracking ID…" oninput="Deliveries.filter()"/>
+        <select id="del-status" class="tb-select" onchange="Deliveries.filter()">
+          <option value="">All Status</option>
+          <option value="pending">Pending</option>
+          <option value="in-transit">In Transit</option>
+          <option value="delivered">Delivered</option>
+        </select>
+        <button class="btn-add" onclick="Deliveries.openAdd()">+ New Delivery</button>
+      </div>
+      <div class="card"><div id="deliveries-table"></div></div>
+    </section>
+
+    <!-- Admin Vehicles -->
+    <section id="sec-vehicles" class="sec">
+      <div class="toolbar"><button class="btn-add" onclick="Vehicles.openAdd()">+ Add Vehicle</button></div>
+      <div id="vehicles-grid" class="v-grid"></div>
+    </section>
+
+    <!-- Admin Drivers (full management) -->
+    <section id="sec-drivers" class="sec">
+      <div class="toolbar"><button class="btn-add" onclick="Drivers.openAdd()">🔑 Create Driver Login</button></div>
+      <div id="drivers-grid" class="d-grid"></div>
+    </section>
+
+    <!-- ── DRIVER SECTIONS ── -->
+
+    <!-- Driver Dashboard -->
+    <section id="sec-driver-dashboard" class="sec">
+      <div id="driver-role-banner" class="driver-banner">
+        <span>🚗</span>
+        <div>
+          <div style="font-weight:700;font-size:15px">Driver Portal</div>
+          <div style="font-size:12px;opacity:.85">You can view your assigned deliveries and update their status. GPS tracking is active when you open the GPS &amp; Map tab.</div>
+        </div>
+      </div>
+      <div class="stat-row" id="driver-stat-row"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-hd"><h3>My Active Deliveries</h3></div>
+        <div id="driver-active-deliveries"></div>
+      </div>
+    </section>
+
+    <!-- Driver GPS Map -->
+    <section id="sec-driver-map" class="sec">
+      <div id="driver-gps-status-bar" class="gps-status-bar">
+        <span class="dot-pulse" style="width:8px;height:8px;border-radius:50%;background:#16a34a;display:inline-block;margin-right:6px"></span>
+        GPS not started — click <b>Start GPS</b> to begin broadcasting your location
+        <button onclick="DriverMap.startGPS()" style="margin-left:12px;padding:4px 14px;background:var(--teal);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px">Start GPS</button>
+      </div>
+      <div class="map-wrap">
+        <div id="driver-map"></div>
+        <div id="driver-map-info" class="map-info-box hidden" style="top:60px">
+          <div id="driver-map-info-content"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Driver Deliveries (view own + update status) -->
+    <section id="sec-driver-deliveries" class="sec">
+      <div class="toolbar">
+        <select id="driver-del-status" class="tb-select" onchange="DriverDeliveries.filter()">
+          <option value="">All My Deliveries</option>
+          <option value="pending">Pending</option>
+          <option value="in-transit">In Transit</option>
+          <option value="delivered">Delivered</option>
+        </select>
+      </div>
+      <div class="card"><div id="driver-deliveries-table"></div></div>
+    </section>
+
+    <!-- Track Order (shared) -->
+    <section id="sec-track" class="sec">
+      <div class="track-wrap">
+        <div class="card track-card">
+          <h3>Track Your Delivery</h3>
+          <p>Enter a Tracking ID to see real-time delivery status &amp; live map</p>
+          <div class="track-row">
+            <input id="track-in" class="track-input" type="text" placeholder="TRK-001" onkeydown="if(event.key==='Enter') Track.search()"/>
+            <button class="btn-login" style="width:auto;padding:0 24px" onclick="Track.search()">Track →</button>
+          </div>
+          <div id="track-out" class="hidden"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal-bg hidden" onclick="Modal.close()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-hd"><h3 id="modal-title">—</h3><button onclick="Modal.close()">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<script src="/static/js/api.js"></script>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/nav.js"></script>
+<script src="/static/js/map.js"></script>
+<script src="/static/js/deliveries.js"></script>
+<script src="/static/js/vehicles.js"></script>
+<script src="/static/js/drivers.js"></script>
+<script src="/static/js/driver_map.js"></script>
+<script src="/static/js/driver_deliveries.js"></script>
+<script src="/static/js/track.js"></script>
+<script src="/static/js/dashboard.js"></script>
+<script src="/static/js/modal.js"></script>
+<script src="/static/js/main.js"></script>
+</body>
+</html>
